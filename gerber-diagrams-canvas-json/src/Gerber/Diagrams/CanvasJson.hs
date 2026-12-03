@@ -43,6 +43,7 @@ module Gerber.Diagrams.CanvasJson (
 import Control.Foldl qualified as L
 import Data.Aeson (FromJSON (..), (.!=), (.:), (.:?))
 import Data.Aeson qualified as A
+import Data.Bifunctor (first)
 import Data.Function (on)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
@@ -67,7 +68,7 @@ import Diagrams.Backend.CanvasJson (
 import Diagrams.Prelude (Any, QDiagram, SizeSpec, V2, mkWidth)
 import Gerber.Command qualified as Gerber
 import Gerber.Diagrams (gerberToDiagram)
-import Gerber.Evaluate (evaluate)
+import Gerber.Evaluate (describeEvaluationError, evaluate)
 import Gerber.Format (Format (..))
 import Gerber.Grammar (parseGerberPretty)
 import Gerber.Unit qualified as Unit
@@ -103,11 +104,9 @@ accounting for unit conversion to millimetres.
 renderGerberRaw :: RenderOptions -> Text -> Either String CanvasDiagram
 renderGerberRaw opts src = do
     cmds <- parseGerberPretty src
+    diagram <- first (T.unpack . describeEvaluationError) (L.fold (evaluate gerberToDiagram) cmds)
     let precision = applyGerberPrecision cmds (roPrecision opts)
-        diagram :: QDiagram CanvasJson V2 Double Any
-        diagram = L.fold (evaluate gerberToDiagram) cmds
-        cd = renderCanvasJson (CanvasJsonOptions (roSize opts) precision) diagram
-    Right cd
+    Right (renderCanvasJson (CanvasJsonOptions (roSize opts) precision) (diagram :: QDiagram CanvasJson V2 Double Any))
 
 {- | Extract coordinate precision from gerber commands and apply it to
 the given 'JsonPrecision'.
