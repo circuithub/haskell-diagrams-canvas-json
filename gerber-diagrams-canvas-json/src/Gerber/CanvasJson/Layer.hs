@@ -28,8 +28,10 @@ module Gerber.CanvasJson.Layer (
 ) where
 
 import Control.Foldl qualified as L
+import Data.Bifunctor (bimap)
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Vector.Strict qualified as Vector
 import Data.Vector.Unboxed qualified as Unboxed
 import Data.Word (Word8)
@@ -183,9 +185,10 @@ layerFrame options layer =
     V2 width height = sizeFromSpec 400 (roSize options)
 
 parseGerberLayer :: Text -> Either String GerberLayer
-parseGerberLayer =
-    either (Left . errorBundlePretty) Right
-        . foldGerber (finishLayer <$> evaluate gerberToLayer <*> decimalsFold)
+parseGerberLayer source =
+    case foldGerber ((,) <$> evaluate gerberToLayer <*> decimalsFold) source of
+        Left parseError -> Left (errorBundlePretty parseError)
+        Right (drawn, decimals) -> bimap (Text.unpack . Gerber.describeEvaluationError) (`finishLayer` decimals) drawn
 
 finishLayer :: Layer -> Maybe Int -> GerberLayer
 finishLayer (Layer newestFirst) decimals =
